@@ -26,4 +26,24 @@ def register_user(username,email,password):
     finally:
         db.close
 
-        
+
+def login_user(email,password):
+
+    db = sessionlocal()
+
+    try:
+        user = db.query(User).filter(
+            User.email == email
+        ).first()
+
+        if user is None:
+            return None
+
+        if not verify_password(password,user.password):
+            return None
+
+        return user
+
+    finally:
+        db.close()
+
