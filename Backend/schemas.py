@@ -10,3 +10,8 @@ class Register_User(BaseModel):
 class Login_user(BaseModel):
     email : str
     password : str
+
+class Updatevideo(BaseModel):
+    title : str 
+    description : str | None = None
+    

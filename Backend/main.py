@@ -1,9 +1,77 @@
-from fastapi import FastAPI , HTTPException , status , Depends
+from fastapi import FastAPI , HTTPException , status , Depends , File , Form , UploadFile
+import os
+import uuid
 from fastapi.security import HTTPBearer , HTTPAuthorizationCredentials
-from curd import register_user , login_user
+from curd import register_user , login_user ,delete_user,create_video
 from schemas import Register_User,Login_user
+from model import User
+from database_connection import sessionlocal
 from security import create_access_token , verify_access_token
 
+
+VIDEO_DIR = "upload/videos"
+THUMBNAILS_DIR = "upload/thumbnails"
+
+os.makedirs(VIDEO_DIR,exist_ok=True)
+os.makedirs(THUMBNAILS_DIR,exist_ok=True)
+
+
+security = HTTPBearer()
+
+def get_curent_user(credentials : HTTPAuthorizationCredentials = Depends(security)):
+
+    token = credentials.credentials
+
+    playload = verify_access_token(token)
+
+    if playload is None:
+        raise HTTPException(
+            status_code= status.HTTP_401_UNAUTHORIZED,
+            detail="invaild or expired token",
+            headers={"WWW-Authenticate":"Bearer"}
+        )
+
+    user_id = playload.get("sub")
+
+    if user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invaild token"
+        )
+
+    db = sessionlocal()
+
+    try:
+        user = db.query(User).filter(
+            User.id == int(user_id)
+        ).first()
+
+        if user is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="user not found"
+            )
+
+        return user
+
+    finally:
+        db.close()
+
+
+
+def admin_only(current_user : User = Depends(get_curent_user)):
+
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This not a admin"
+        )
+
+    return current_user
+
+
+        
+        
 app = FastAPI(title="Vidora API")
 
 @app.get("/")
@@ -60,6 +128,119 @@ def login(data : Login_user):
         "access_token" : access_token,
         "token_type":"bearer"
     }
+
+@app.delete("/delete")
+def delete(data : Login_user , current_user : User = Depends(get_curent_user)):
+
+    deleted = delete_user(
+        user_id=current_user.id,
+        email=data.email,
+        password=data.password
+    )
+
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invaild email or password"
+        )
+
+    return{
+        "message" : "user delete successfuly",
+    }
+
+@app.get("/admin/dashborad")
+def admin( current_user : User = Depends(admin_only)):
+
+    return{
+        "message":"Welecome admin",
+        "username": current_user
+    }
+
+
+@app.post("/videos/upload")
+def upload_video(
+    title  :str = Form(...),
+    description : str = Form(None),
+    video_file : UploadFile = File(...),
+    thumbnails_file : UploadFile = File(...),
+    curent_user : User = Depends(get_curent_user)):
+
+    video_extension = os.path.splitext(video_file.filename or "")[1].lower()
+
+    allowed_video_extensions = {".mp4", ".mov", ".avi", ".mkv"}
+
+    thumbnail_extension = os.path.splitext(thumbnails_file.filename or "")[1].lower()
+
+    allowed_image_extensions = {".png", ".jpg", ".jpeg", ".webp"}
+
+    if video_extension not in allowed_video_extensions:
+        raise HTTPException(
+            status_code=400,
+            detail="Inviled video formate"
+        )
+
+    if thumbnail_extension not in allowed_image_extensions:
+        raise HTTPException(
+            status_code=400,
+            detail="Invailde image formate"
+        )
+
+
+
+    unique_thumbnails_file_name = f"{uuid.uuid4()}{thumbnail_extension}"
+    
+    thumbnail_path = os.path.join(THUMBNAILS_DIR,unique_thumbnails_file_name)
+
+    unique_video_file_name = f"{uuid.uuid4()}{video_extension}"
+    
+    video_path = os.path.join(VIDEO_DIR,unique_video_file_name)
+
+    try:
+        with open(video_path,"wb") as video:
+            while chunk :=  video_file.file.read(1024*1024):
+                video.write(chunk)
+
+        with open(thumbnail_path,"wb") as thubnail:
+            while chunk := thumbnails_file.file.read(1024*1024):
+                thubnail.write(chunk)
+
+
+            new_video = create_video(
+                title= title,
+                description= description,
+                file_path=video_path,
+                thumbnail_path= thumbnail_path,
+                user_id= curent_user.id
+            )
+
+            return{
+                "message": "Video uploaded successfully",
+                "video_id" : new_video.id,
+                "video_title":new_video.title,
+                "vide_path":new_video.file_path,
+                "thubnail_path" : new_video.thumbnail_path
+
+            }
+
+    except Exception:
+        if os.path.exists(video_path):
+            os.remove(video_path)
+
+        if os.path.exists(thumbnail_path):
+            os.remove(thumbnail_path)
+
+        raise HTTPException(
+            status_code=500,
+            detail="file uploade fail"
+        )
+
+    finally:
+        video_file.file.close()
+        thumbnails_file.file.close()
+        
+
+    
+
 
 
 
