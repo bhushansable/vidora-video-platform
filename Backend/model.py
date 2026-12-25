@@ -19,8 +19,8 @@ class Video(Base):
     id = Column(Integer,primary_key=True,index=True)
     title = Column(String(200),nullable=False)
     description = Column(Text,nullable=False)
-    file_path = Column(String(500),nullable=False)
-    thumbnail_path = Column(String(500),nullable=False)
+    storage_key = Column(String(500), nullable=False)
+    thumbnail_key = Column(String(500), nullable=True)
     user_id = Column(Integer,ForeignKey("users.id"),nullable=False)
     created_at = Column(DateTime(timezone=True),server_default=func.now())
 

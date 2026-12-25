@@ -77,7 +77,7 @@ def login_user(email,password):
 
 
 
-def create_video(title , description , file_path , thumbnail_path , user_id):
+def create_video(title , description , storage_key, thumbnail_key , user_id):
 
     db = sessionlocal()
 
@@ -85,8 +85,8 @@ def create_video(title , description , file_path , thumbnail_path , user_id):
         new_video = Video(
             title = title,
             description = description,
-            file_path = file_path,
-            thumbnail_path = thumbnail_path,
+            storage_key = storage_key,
+            thumbnail_key = thumbnail_key,
             user_id = user_id
         )
 
@@ -103,6 +103,106 @@ def create_video(title , description , file_path , thumbnail_path , user_id):
     finally:
         db.close()
 
+
+def get_all_videos():
+
+    db = sessionlocal()
+
+    try:
+        videos = db.query(Video).order_by(
+            Video.created_at.desc()
+        ).all()
+
+        return videos
+
+    finally:
+        db.close()
+
+
+def get_user_videos(user_id):
+
+    db = sessionlocal()
+
+    try:
+
+        videos = db.query(Video).filter(
+            Video.user_id == user_id
+        ).order_by(Video.created_at.desc()).all()
+
+        return videos
+
+    finally:
+        db.close()
+
+
+def delete_video(video_id , user_id , user_role):
+
+    db = sessionlocal()
+
+    try:
+        video = db.query(Video).filter(
+            Video.id == video_id
+        ).first()
+
+        if video is None:
+            return None
+
+        if video.user_id != user_id and user_role != "admin":
+            return False
+
+        filePath = video.storage_key
+        thumbnailpath = video.thumbnail_key
+
+        db.delete(video)
+        db.commit()
+
+        return {
+            "filePath" : filePath,
+            "thumbnailpath" : thumbnailpath
+            }
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+    finally:
+        db.close()
+
+
+def update_user_video(video_id , user_id , title , description):
+
+    db = sessionlocal()
+
+    try:
+        video = db.query(Video).filter(
+            Video.id == video_id,
+            Video.user_id == user_id
+        ).first()
+
+        if video is None:
+            return None
+
+        if title is not None:
+            video.title = title
+
+        if description is not None:
+            video.description = description
+
+        db.commit()
+        db.refresh(video)
+
+    except Exception:
+        db.rollback()
+        raise
+
+    finally:
+        db.close()
+
+
+
+
+    
 
 
 
